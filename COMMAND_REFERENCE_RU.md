@@ -874,7 +874,10 @@ workflow.
 
 ```cmd
 .\OpennessLLM\run.cmd hmi-inventory --attach --attach-index 0 --out .\OpennessLLM\out\hmi-inventory-current
+.\OpennessLLM\run.cmd hmi-inventory --attach --attach-index 0 --hmi-target-path "HMI_1/HMI_RT_1/HMI_RT_1" --out .\OpennessLLM\out\hmi-inventory-hmi1
 ```
+
+`--hmi-target-path` ограничивает inventory одним HMI target. Без флага - все HMI проекта.
 
 ### hmi-export-xml
 
@@ -883,7 +886,14 @@ connections и related objects в XML.
 
 ```cmd
 .\OpennessLLM\run.cmd hmi-export-xml --attach --attach-index 0 --out .\OpennessLLM\out\hmi-export-current --force
+.\OpennessLLM\run.cmd hmi-export-xml --attach --attach-index 0 --hmi-target-path "HMI_1/HMI_RT_1/HMI_RT_1" --out .\OpennessLLM\out\hmi-export-hmi1 --force
 ```
+
+Имя файла собирается из индекса и имени объекта, без имени HMI. Если в проекте
+несколько HMI с одинаковыми именами экранов, выгрузка всех целей сразу
+перезаписывает файлы друг друга: в отчёте строки остаются, а на диске файла
+один. Поэтому **выгружать по одному HMI** через `--hmi-target-path` в отдельный
+`--out`. Без флага поведение прежнее - все цели в одну папку.
 
 XML нужен как полный snapshot, но для LLM-анализа сначала использовать
 `hmi-digest`.

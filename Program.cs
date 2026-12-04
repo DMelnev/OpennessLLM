@@ -17,16 +17,16 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("OpennessLLM")]
 [assembly: AssemblyCompany("Zibitpnz")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Zibitpnz")]
-[assembly: AssemblyVersion("0.12.3.0")]
-[assembly: AssemblyFileVersion("0.12.3.0")]
+[assembly: AssemblyVersion("0.12.4.0")]
+[assembly: AssemblyFileVersion("0.12.4.0")]
 
 namespace OpennessLLM
 {
     internal static class Program
     {
         private const string ProductName = "OpennessLLM";
-        private const string ProductVersion = "0.12.3";
-        private const string ProductVersionDate = "2026-08-27";
+        private const string ProductVersion = "0.12.4";
+        private const string ProductVersionDate = "2026-12-04";
         private const string ProductCreator = "Zibitpnz";
         private static readonly string[] ToolDirectoryNames = { ProductName };
         private static string _apiDir;
@@ -188,9 +188,13 @@ namespace OpennessLLM
             if (EqualsIgnoreCase(options.Command, "hmi-inventory"))
             {
                 InventorySnapshot snapshot = CollectInventory(project, options.ProjectPath);
-                HmiInventorySnapshot hmiSnapshot = CollectHmiInventory(snapshot);
+                HmiInventorySnapshot hmiSnapshot = FilterHmiInventoryByTargetPath(CollectHmiInventory(snapshot), options.HmiTargetPathFilter);
                 string outDir = ResolveOutputDirectory(options.OutDir, "hmi-inventory");
                 WriteHmiInventory(hmiSnapshot, outDir);
+                if (!string.IsNullOrWhiteSpace(options.HmiTargetPathFilter))
+                {
+                    Console.WriteLine("HMI target filter: " + options.HmiTargetPathFilter);
+                }
                 Console.WriteLine("HMI inventory written to: " + outDir);
                 return;
             }
@@ -198,9 +202,13 @@ namespace OpennessLLM
             if (EqualsIgnoreCase(options.Command, "hmi-export-xml"))
             {
                 InventorySnapshot snapshot = CollectInventory(project, options.ProjectPath);
-                HmiInventorySnapshot hmiSnapshot = CollectHmiInventory(snapshot);
+                HmiInventorySnapshot hmiSnapshot = FilterHmiInventoryByTargetPath(CollectHmiInventory(snapshot), options.HmiTargetPathFilter);
                 string outDir = ResolveOutputDirectory(options.OutDir, "hmi-export-xml");
                 ExportHmiXml(hmiSnapshot, outDir, options.Force);
+                if (!string.IsNullOrWhiteSpace(options.HmiTargetPathFilter))
+                {
+                    Console.WriteLine("HMI target filter: " + options.HmiTargetPathFilter);
+                }
                 Console.WriteLine("HMI XML export written to: " + outDir);
                 return;
             }
@@ -487,7 +495,7 @@ namespace OpennessLLM
             Console.WriteLine("  --attach-index <n>   Select TIA Portal process by index when several are running");
             Console.WriteLine("  --software-path <p>  Focus PLC clone/status commands on one software path/name");
             Console.WriteLine("  --hmi-target-path <p>");
-            Console.WriteLine("                       Focus HMI clone/status commands on one HMI target path/name");
+            Console.WriteLine("                       Focus HMI inventory/export/status commands on one HMI target path/name");
             Console.WriteLine("  --max <n>            Maximum tree items to print (default: 300)");
             Console.WriteLine("  --out <path>         Output directory");
             Console.WriteLine("  --in <path>          Input directory for offline commands such as hmi-digest");

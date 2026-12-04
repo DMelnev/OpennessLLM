@@ -4,6 +4,14 @@ All notable changes to OpennessLLM are recorded in this file.
 
 ## Unreleased
 
+- `hmi-export-xml` and `hmi-inventory` now honor `--hmi-target-path`. Both
+  commands previously collected every HMI target, and export file names are
+  built from the object index and name only, so two targets with screens of the
+  same name overwrote each other's XML. On the five-HMI `MCC16100` project this
+  turned 234 exported objects into 85 files while the export report still listed
+  every row as `ok`. Export one target at a time (`--hmi-target-path ... --out
+  <dir>`) to keep files separate; without the flag behavior is unchanged.
+
 - Source-blocker write classification is now a single shared helper
   (`SourceBlockedStatusBlocksWrite` / `BlockingSourceBlockedRows` /
   `BlockingSourceBlockerCount`) used by every pre-write gate, the after-write
