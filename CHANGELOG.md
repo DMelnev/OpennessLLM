@@ -4,6 +4,12 @@ All notable changes to OpennessLLM are recorded in this file.
 
 ## Unreleased
 
+- Block collection now skips the safety settings OB `FOB_RTG1` by name: TIA
+  forbids its export and it is configuration rather than code, so it no longer
+  shows up as an export error in inventory, clone and status reports. Extra block
+  names can be excluded with the `TIA_IGNORE_BLOCKS` environment variable
+  (comma- or semicolon-separated, case-insensitive).
+
 - `hmi-export-xml` and `hmi-inventory` now honor `--hmi-target-path`. Both
   commands previously collected every HMI target, and export file names are
   built from the object index and name only, so two targets with screens of the

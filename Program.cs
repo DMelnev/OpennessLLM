@@ -17,16 +17,16 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("OpennessLLM")]
 [assembly: AssemblyCompany("Zibitpnz")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Zibitpnz")]
-[assembly: AssemblyVersion("0.12.4.0")]
-[assembly: AssemblyFileVersion("0.12.4.0")]
+[assembly: AssemblyVersion("0.12.5.0")]
+[assembly: AssemblyFileVersion("0.12.5.0")]
 
 namespace OpennessLLM
 {
     internal static class Program
     {
         private const string ProductName = "OpennessLLM";
-        private const string ProductVersion = "0.12.4";
-        private const string ProductVersionDate = "2026-12-04";
+        private const string ProductVersion = "0.12.5";
+        private const string ProductVersionDate = "2026-12-07";
         private const string ProductCreator = "Zibitpnz";
         private static readonly string[] ToolDirectoryNames = { ProductName };
         private static string _apiDir;
@@ -4069,6 +4069,30 @@ namespace OpennessLLM
             }
         }
 
+        // FOB_RTG1 — файл настроек безопасности, а не код: TIA запрещает его экспорт,
+        // и в клоне он не нужен. Дополнительные имена можно передать через TIA_IGNORE_BLOCKS.
+        private static readonly HashSet<string> IgnoredBlockNames = BuildIgnoredBlockNames();
+
+        private static HashSet<string> BuildIgnoredBlockNames()
+        {
+            HashSet<string> names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "FOB_RTG1" };
+            string extra = Environment.GetEnvironmentVariable("TIA_IGNORE_BLOCKS");
+            if (!string.IsNullOrWhiteSpace(extra))
+            {
+                foreach (string part in extra.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    names.Add(part.Trim());
+                }
+            }
+
+            return names;
+        }
+
+        private static bool IsIgnoredBlockName(string name)
+        {
+            return !string.IsNullOrWhiteSpace(name) && IgnoredBlockNames.Contains(name.Trim());
+        }
+
         private static void CollectBlockGroup(InventorySnapshot snapshot, string softwarePath, object group, string groupPath)
         {
             string normalizedGroupPath = NormalizeGroupPathKey(groupPath);
@@ -4089,6 +4113,12 @@ namespace OpennessLLM
             {
                 foreach (object block in AsEnumerable(blocks))
                 {
+                    string blockName = SafeName(block);
+                    if (IsIgnoredBlockName(blockName))
+                    {
+                        continue;
+                    }
+
                     string autoNumber = SafeGet(block, "AutoNumber");
                     string typeName = block.GetType().FullName;
                     string programmingLanguage = SafeGet(block, "ProgrammingLanguage");
@@ -4101,7 +4131,7 @@ namespace OpennessLLM
                         SoftwarePath = softwarePath,
                         GroupPath = normalizedGroupPath,
                         GroupPathDisplay = GroupPathDisplay(normalizedGroupPath),
-                        Name = SafeName(block),
+                        Name = blockName,
                         Number = SafeGet(block, "Number"),
                         AutoNumber = autoNumber,
                         NumberMode = DetermineNumberMode(block, autoNumber),
