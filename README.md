@@ -1,5 +1,170 @@
 # OpennessLLM
 
+OpennessLLM — консольный инструмент Windows для инженерной работы с TIA Portal
+Openness с помощью LLM. Он инвентаризирует и выгружает инженерные объекты, ведёт
+просматриваемый клон исходников ПЛК/HMI в файловой системе и применяет
+согласованные изменения через явные шлюзы безопасности.
+
+Текущая версия: `0.12.9`. Автор: `Zibitpnz`.
+
+## Что делает
+
+- инвентаризирует объекты ПЛК и HMI через TIA Portal Openness;
+- выгружает исходники ПЛК и XML-представления для анализа;
+- ведёт diff-совместимое рабочее пространство `CLONE_PROJECT` и guarded apply;
+- выгружает и правит выбранные тексты HMI и геометрию экранов;
+- импортирует HMI-таблицы тегов, текст-листы и экраны из XML, компилирует HMI-таргет;
+- создаёт PLC-теги и импортирует таблицы PLC-тегов из XML;
+- строит карты runtime-смещений для классических неоптимизированных Global и Instance DB;
+- выполняет guarded чтение, снимки и явные opt-in записи PLC runtime;
+- формирует машиночитаемые отчёты для LLM и автоматизации.
+
+## Требования
+
+- 64-битная Windows с Windows PowerShell;
+- .NET Framework 4.x, включая 64-битный компилятор C# для `build.ps1`;
+- локально установленный и лицензированный TIA Portal для команд Openness;
+- членство в локальной группе Windows `Siemens TIA Openness`;
+- доступ к соответствующей установке TIA Portal PublicAPI.
+
+Репозиторий не содержит и не распространяет DLL Siemens, TIA Portal или
+TIA-проект. Сборки PublicAPI находятся в локальной установке во время
+выполнения. Инструмент в первую очередь развивается под TIA Portal V21, также
+распознаёт раскладки V20 PublicAPI и проверен end-to-end на TIA Portal V18
+Update 5 в реальном многодневном производственном проекте; V18 работает через
+существующий legacy-путь PublicAPI без дополнительной настройки.
+
+## Безопасность
+
+Команды чтения и инспекции отделены от команд записи. Потенциально опасные
+действия используют dry-run, preflight-отчёты, явные флаги `--apply` и
+дополнительные подтверждения. Перед подключением к production-проекту прочитайте
+[`SAFETY_GATES_RU.md`](SAFETY_GATES_RU.md).
+
+Автоматизация ПЛК и HMI может влиять на реальные механизмы. Проверяйте изменения
+в офлайн-копии, делайте резервные копии, компилируйте в TIA Portal и соблюдайте
+процедуры пусконаладки и функциональной безопасности площадки.
+
+## Статус проекта
+
+Инструмент активно развивается. Интерфейсы и генерируемые метаданные могут
+меняться между версиями. Перед работой с новой сборкой запускайте self-test:
+
+```powershell
+.\OpennessLLM\run.cmd self-test --out .\OpennessLLM\out\self-test-current
+```
+
+Проверка версии:
+
+```powershell
+.\OpennessLLM\run.cmd version
+.\OpennessLLM\run.cmd --version
+```
+
+## Документация
+
+- [`LLM_START_HERE_RU.md`](LLM_START_HERE_RU.md) — стартовый протокол работы;
+- [`COMMAND_REFERENCE_RU.md`](COMMAND_REFERENCE_RU.md) — подробный справочник CLI;
+- [`WORKFLOWS_RU.md`](WORKFLOWS_RU.md) — практические сценарии;
+- [`SAFETY_GATES_RU.md`](SAFETY_GATES_RU.md) — правила безопасности записи;
+- [`INTERNALS_RU.md`](INTERNALS_RU.md) — архитектура и логика валидации;
+- [`TROUBLESHOOTING_RU.md`](TROUBLESHOOTING_RU.md) — типовые сбои и восстановление;
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) — как контрибьютить и тестировать;
+- [`SECURITY.md`](SECURITY.md) — приватное сообщение об уязвимостях;
+- [`CHANGELOG.md`](CHANGELOG.md) — история версий.
+
+## Отказ от ответственности
+
+Независимый проект, не связанный с Siemens, не одобренный и не спонсируемый ею.
+Siemens, TIA Portal и связанные названия — товарные знаки соответствующих
+владельцев; используются только для описания совместимости.
+
+## Лицензия
+
+OpennessLLM распространяется по [лицензии MIT](LICENSE).
+
+## Сборка
+
+Примеры предполагают, что текущий каталог — рабочее пространство, содержащее
+клон репозитория в `OpennessLLM`. Обёртки `.cmd` работают и при блокировке
+политики выполнения PowerShell.
+
+```powershell
+.\OpennessLLM\build.cmd
+```
+
+## Запуск
+
+```powershell
+.\OpennessLLM\run.cmd
+```
+
+Полезные опции:
+
+```powershell
+.\OpennessLLM\run.cmd tree --headless --max 1000
+.\OpennessLLM\run.cmd inventory --headless
+.\OpennessLLM\run.cmd export-xml --headless
+.\OpennessLLM\run.cmd inspect --headless
+```
+
+Инициализация клона и работа с ним:
+
+```cmd
+.\OpennessLLM\run.cmd init-clone --attach --out .\CLONE_PROJECT
+.\OpennessLLM\run.cmd check-clone --attach --out .\CLONE_PROJECT
+.\OpennessLLM\run.cmd sync-clone --out .\CLONE_PROJECT
+.\OpennessLLM\run.cmd apply-clone --attach --out .\CLONE_PROJECT --apply
+```
+
+Компиляция:
+
+```cmd
+.\OpennessLLM\run.cmd compile-block --attach --name FB_Openness_Test --apply
+.\OpennessLLM\run.cmd compile-all --attach --apply
+.\OpennessLLM\run.cmd hmi-compile --attach --hmi-target-path "HMI_1/HMI_RT_1" --apply
+```
+
+PLC-теги:
+
+```cmd
+.\OpennessLLM\run.cmd set-attribute --attach --target tag --name TagName --attribute LogicalAddress --value "%M10.0"
+.\OpennessLLM\run.cmd plc-tag-create --attach --table "Default tag table" --name MyTag --data-type Bool --address "%M100.0"
+.\OpennessLLM\run.cmd plc-tagtable-import --attach --in .\tagtables\Default_tag_table.xml --force --apply
+```
+
+HMI (теги, текст-листы, экраны, компиляция):
+
+```cmd
+.\OpennessLLM\run.cmd hmi-inventory --attach --hmi-target-path "HMI_1/HMI_RT_1" --out .\OpennessLLM\out\hmi-inventory
+.\OpennessLLM\run.cmd hmi-export-xml --attach --hmi-target-path "HMI_1/HMI_RT_1" --out .\OpennessLLM\out\hmi-export --force
+.\OpennessLLM\run.cmd hmi-screen-import --attach --hmi-target-path "HMI_1/HMI_RT_1" --in .\screen.xml --force --apply
+.\OpennessLLM\run.cmd hmi-tagtable-import --attach --hmi-target-path "HMI_1/HMI_RT_1" --in .\tag-table.xml --force --apply
+.\OpennessLLM\run.cmd hmi-textlist-import --attach --hmi-target-path "HMI_1/HMI_RT_1" --in .\text-list.xml --force --apply
+```
+
+PLC runtime (адрес `192.0.2.10` — только пример):
+
+```cmd
+.\OpennessLLM\run.cmd plc-runtime-map --in .\CLONE_PROJECT --out .\OpennessLLM\out\plc-runtime-map-current
+.\OpennessLLM\run.cmd plc-runtime-read --host 192.0.2.10 --db DB_Test_Outputs --var Online --map .\CLONE_PROJECT\_runtime_maps
+.\OpennessLLM\run.cmd plc-runtime-snapshot --host 192.0.2.10 --db DB_Test_Inputs --map .\CLONE_PROJECT\_runtime_maps --out .\CLONE_PROJECT\_runtime_snapshots
+.\OpennessLLM\run.cmd plc-runtime-write --host 192.0.2.10 --db DB_Test_Outputs --var Output_1 --value true --map .\CLONE_PROJECT\_runtime_maps
+```
+
+`plc-runtime-write` — dry-run без `--apply` и `--i-know-this-writes-plc`; отвергает
+read-only строки карты и небезопасные маски выходов выше 24 бит.
+
+## Остальные подробности
+
+Полные требования, ограничения, правила guarded apply, работа с clone sidecar,
+экспорт документов, `block-info`, `plc-runtime-*` и другие сценарии описаны в
+английской версии ниже и в [`COMMAND_REFERENCE_RU.md`](COMMAND_REFERENCE_RU.md).
+
+---
+
+# OpennessLLM (English)
+
 OpennessLLM is a Windows command-line tool for LLM-assisted engineering with
 TIA Portal Openness. It inventories and exports engineering objects, maintains a
 reviewable filesystem clone of PLC/HMI sources, and applies approved changes
