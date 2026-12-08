@@ -17,16 +17,16 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("OpennessLLM")]
 [assembly: AssemblyCompany("Zibitpnz")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Zibitpnz")]
-[assembly: AssemblyVersion("0.12.5.0")]
-[assembly: AssemblyFileVersion("0.12.5.0")]
+[assembly: AssemblyVersion("0.12.6.0")]
+[assembly: AssemblyFileVersion("0.12.6.0")]
 
 namespace OpennessLLM
 {
     internal static class Program
     {
         private const string ProductName = "OpennessLLM";
-        private const string ProductVersion = "0.12.5";
-        private const string ProductVersionDate = "2026-12-07";
+        private const string ProductVersion = "0.12.6";
+        private const string ProductVersionDate = "2026-12-08";
         private const string ProductCreator = "Zibitpnz";
         private static readonly string[] ToolDirectoryNames = { ProductName };
         private static string _apiDir;
@@ -314,6 +314,12 @@ namespace OpennessLLM
                 return;
             }
 
+            if (EqualsIgnoreCase(options.Command, "hmi-tagtable-import"))
+            {
+                HmiTagTableImportCommand(project, options);
+                return;
+            }
+
             if (EqualsIgnoreCase(options.Command, "hmi-screen-delete"))
             {
                 HmiScreenDeleteCommand(project, options);
@@ -468,6 +474,9 @@ namespace OpennessLLM
             Console.WriteLine("                       Build a guarded project-texts XLSX apply preflight without writing to the open project");
             Console.WriteLine("  hmi-project-texts-apply");
             Console.WriteLine("                       Apply guarded HMI text-list text changes through project texts XLSX with --apply");
+            Console.WriteLine("  hmi-screen-import    Import one HMI screen/popup/template from XML (dry-run unless --apply)");
+            Console.WriteLine("  hmi-screen-delete    Delete one HMI screen/popup/template by name (dry-run unless --apply)");
+            Console.WriteLine("  hmi-tagtable-import  Import one HMI tag table from XML (dry-run unless --apply)");
             Console.WriteLine("  self-test            Run offline regression tests without TIA Portal or project file");
             Console.WriteLine("  clean-local          Audit or clean generated local tool artifacts without opening TIA Portal");
             Console.WriteLine("  clone-folders        Create CLONE_PROJECT\\_root block-group folders from the TIA project");
@@ -8598,6 +8607,79 @@ namespace OpennessLLM
             if (exists && !options.Force)
             {
                 throw new InvalidOperationException("An object named '" + name + "' already exists; rename it in the XML or add --force to replace it.");
+            }
+
+            if (!options.Apply)
+            {
+                Console.WriteLine("Dry run. Add --apply to import into the open project (project is not saved).");
+                return;
+            }
+
+            object importOptions = ChooseEnumValue(import.GetParameters()[1].ParameterType, exists ? new[] { "Override" } : new[] { "None" });
+            object result = import.Invoke(container, new object[] { new FileInfo(xmlPath), importOptions });
+            Console.WriteLine("Imported: " + (result == null ? name : SafeDescribe(result)));
+            Console.WriteLine("The TIA project is not saved by this command.");
+        }
+
+        // Импорт одной таблицы HMI-тегов из XML (выгрузка hmi-export-xml) в открытый проект.
+        // Без --apply только проверка; существующая таблица с тем же именем заменяется только с --force (ImportOptions.Override).
+        private static void HmiTagTableImportCommand(object project, Options options)
+        {
+            string xmlPath = options.InDir;
+            if (string.IsNullOrWhiteSpace(xmlPath) || !File.Exists(xmlPath))
+            {
+                throw new InvalidOperationException("hmi-tagtable-import requires --in <path to one tag table XML file>.");
+            }
+
+            XmlDocument doc = new XmlDocument();
+            doc.Load(xmlPath);
+            XmlElement rootObject = null;
+            foreach (XmlNode child in doc.DocumentElement.ChildNodes)
+            {
+                XmlElement element = child as XmlElement;
+                if (element != null && EqualsIgnoreCase(element.Name, "Hmi.Tag.TagTable"))
+                {
+                    rootObject = element;
+                    break;
+                }
+            }
+
+            if (rootObject == null)
+            {
+                throw new InvalidOperationException("No Hmi.Tag.TagTable root object was found in " + xmlPath);
+            }
+
+            XmlNode nameNode = rootObject.SelectSingleNode("AttributeList/Name");
+            string name = nameNode == null ? string.Empty : nameNode.InnerText;
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                throw new InvalidOperationException("The XML tag table has no Name.");
+            }
+
+            InventorySnapshot snapshot = CollectInventory(project, options.ProjectPath);
+            HmiInventorySnapshot hmiSnapshot = FilterHmiInventoryByTargetPath(CollectHmiInventory(snapshot), options.HmiTargetPathFilter);
+            HmiTargetRecord hmiTarget = hmiSnapshot.Targets.FirstOrDefault();
+            if (hmiTarget == null)
+            {
+                throw new InvalidOperationException("No HMI target was found (use --hmi-target-path).");
+            }
+
+            HmiImportProbeTarget probe = new HmiImportProbeTarget();
+            probe.Kind = "TagTable";
+            probe.TargetPath = hmiTarget.TargetPath;
+            probe.FolderPath = string.Empty;
+            object container = ResolveHmiImportContainer(hmiSnapshot, probe);
+            bool exists = AsEnumerable(container).Any(x => EqualsIgnoreCase(SafeName(x), name));
+            MethodInfo import = FindHmiImportFileInfoMethod(container);
+
+            Console.WriteLine("HMI target: " + hmiTarget.TargetPath);
+            Console.WriteLine("Kind: TagTable, name: " + name);
+            Console.WriteLine("Container: " + container.GetType().FullName);
+            Console.WriteLine("Import method: " + DescribeMethod(import));
+            Console.WriteLine("Tag table with this name already exists: " + (exists ? "yes" : "no"));
+            if (exists && !options.Force)
+            {
+                throw new InvalidOperationException("A tag table named '" + name + "' already exists; rename it in the XML or add --force to replace it.");
             }
 
             if (!options.Apply)
@@ -21399,6 +21481,7 @@ namespace OpennessLLM
                 || EqualsIgnoreCase(command, "create-test-visual-fb")
                 || EqualsIgnoreCase(command, "hmi-project-texts-apply")
                 || EqualsIgnoreCase(command, "hmi-screen-import")
+                || EqualsIgnoreCase(command, "hmi-tagtable-import")
                 || EqualsIgnoreCase(command, "hmi-screen-delete")
                 || EqualsIgnoreCase(command, "apply-clone");
         }
@@ -22961,6 +23044,7 @@ namespace OpennessLLM
                 || EqualsIgnoreCase(command, "hmi-project-texts-apply-preflight")
                 || EqualsIgnoreCase(command, "hmi-project-texts-apply")
                 || EqualsIgnoreCase(command, "hmi-screen-import")
+                || EqualsIgnoreCase(command, "hmi-tagtable-import")
                 || EqualsIgnoreCase(command, "hmi-screen-delete")
                 || EqualsIgnoreCase(command, "self-test")
                 || EqualsIgnoreCase(command, "clean-local")

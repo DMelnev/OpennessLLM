@@ -4,6 +4,11 @@ All notable changes to OpennessLLM are recorded in this file.
 
 ## Unreleased
 
+- New `hmi-tagtable-import` command: imports one HMI tag table XML into the open
+  project (dry-run unless `--apply`; an existing table with the same name is
+  replaced only with `--force`, via `ImportOptions.Override`). Mirrors the
+  existing `hmi-screen-import` flow and does not save the project.
+
 - Block collection now skips the safety settings OB `FOB_RTG1` by name: TIA
   forbids its export and it is configuration rather than code, so it no longer
   shows up as an export error in inventory, clone and status reports. Extra block
