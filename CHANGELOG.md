@@ -4,6 +4,11 @@ All notable changes to OpennessLLM are recorded in this file.
 
 ## Unreleased
 
+- New `hmi-textlist-import` command: imports one HMI text list XML into the open
+  project (dry-run unless `--apply`; an existing list with the same name is
+  replaced only with `--force`, via `ImportOptions.Override`). Does not save the
+  project.
+
 - New `hmi-tagtable-import` command: imports one HMI tag table XML into the open
   project (dry-run unless `--apply`; an existing table with the same name is
   replaced only with `--force`, via `ImportOptions.Override`). Mirrors the
