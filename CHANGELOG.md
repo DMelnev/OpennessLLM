@@ -4,6 +4,18 @@ All notable changes to OpennessLLM are recorded in this file.
 
 ## Unreleased
 
+- New `plc-tagtable-import` command: imports one PLC tag table XML into the open
+  project (dry-run unless `--apply`; an existing table with the same name is
+  replaced only with `--force`, via `ImportOptions.Override`). Does not save the
+  project.
+
+- New `plc-tag-create` command: creates one PLC tag in an existing tag table from
+  `--table`, `--name`, `--data-type` and `--address` (dry-run unless `--apply`).
+  Existing tags can already be changed with `set-attribute`.
+
+- `inspect` now also prints the PLC tag table group, tag table composition and
+  tag composition, including `Create`/`Import` methods.
+
 - New `hmi-textlist-import` command: imports one HMI text list XML into the open
   project (dry-run unless `--apply`; an existing list with the same name is
   replaced only with `--force`, via `ImportOptions.Override`). Does not save the

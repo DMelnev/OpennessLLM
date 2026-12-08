@@ -17,15 +17,15 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("OpennessLLM")]
 [assembly: AssemblyCompany("Zibitpnz")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Zibitpnz")]
-[assembly: AssemblyVersion("0.12.7.0")]
-[assembly: AssemblyFileVersion("0.12.7.0")]
+[assembly: AssemblyVersion("0.12.8.0")]
+[assembly: AssemblyFileVersion("0.12.8.0")]
 
 namespace OpennessLLM
 {
     internal static class Program
     {
         private const string ProductName = "OpennessLLM";
-        private const string ProductVersion = "0.12.7";
+        private const string ProductVersion = "0.12.8";
         private const string ProductVersionDate = "2026-12-08";
         private const string ProductCreator = "Zibitpnz";
         private static readonly string[] ToolDirectoryNames = { ProductName };
@@ -413,6 +413,18 @@ namespace OpennessLLM
                 return;
             }
 
+            if (EqualsIgnoreCase(options.Command, "plc-tag-create"))
+            {
+                PlcTagCreateCommand(project, options);
+                return;
+            }
+
+            if (EqualsIgnoreCase(options.Command, "plc-tagtable-import"))
+            {
+                PlcTagTableImportCommand(project, options);
+                return;
+            }
+
             if (EqualsIgnoreCase(options.Command, "compile-block"))
             {
                 CompileBlockCommand(project, options);
@@ -502,6 +514,8 @@ namespace OpennessLLM
             Console.WriteLine("  delete-block         Delete one PLC block");
             Console.WriteLine("  create-test-visual-fb Create test LAD/FBD/GRAPH function blocks through the SDK");
             Console.WriteLine("  set-attribute        Experimental write command with dry-run by default");
+            Console.WriteLine("  plc-tag-create       Create one PLC tag in a tag table (dry-run unless --apply)");
+            Console.WriteLine("  plc-tagtable-import  Import one PLC tag table from XML (dry-run unless --apply)");
             Console.WriteLine("Common options:");
             Console.WriteLine("  --project <path>     TIA Portal project file (*.apXX)");
             Console.WriteLine("  --api-dir <path>     TIA Openness PublicAPI directory override");
@@ -16390,6 +16404,7 @@ namespace OpennessLLM
             InspectFirstSoftwareContainer(snapshot);
             InspectObject("First block", snapshot.Blocks.Count == 0 ? null : snapshot.Blocks[0].Object);
             InspectObject("First tag table", snapshot.TagTables.Count == 0 ? null : snapshot.TagTables[0].Object);
+            InspectObject("First tag table tags composition", snapshot.TagTables.Count == 0 ? null : TryGetPropertyValue(snapshot.TagTables[0].Object, "Tags"));
             InspectObject("First tag", snapshot.Tags.Count == 0 ? null : snapshot.Tags[0].Object);
         }
 
@@ -16405,6 +16420,10 @@ namespace OpennessLLM
             InspectObject("Root block group", blockGroup);
             InspectObject("Root block composition", TryGetPropertyValue(blockGroup, "Blocks"));
             InspectObject("Root block-group composition", TryGetPropertyValue(blockGroup, "Groups"));
+
+            object tagTableGroup = TryGetPropertyValue(softwareRecord.Object, "TagTableGroup");
+            InspectObject("Root tag table group", tagTableGroup);
+            InspectObject("Root tag tables composition", TryGetPropertyValue(tagTableGroup, "TagTables"));
         }
 
         private static void InspectObject(string label, object value)
@@ -16500,6 +16519,134 @@ namespace OpennessLLM
             {
                 Console.WriteLine("Project was not saved. Use --save to persist the change.");
             }
+        }
+
+        // Создание одного PLC-тега в существующей таблице тегов: --table, --name, --data-type, --address.
+        // Без --apply только проверка; проект не сохраняется.
+        private static void PlcTagCreateCommand(object project, Options options)
+        {
+            if (string.IsNullOrWhiteSpace(options.TableName)
+                || string.IsNullOrWhiteSpace(options.Name)
+                || string.IsNullOrWhiteSpace(options.DataType)
+                || string.IsNullOrWhiteSpace(options.Address))
+            {
+                throw new ArgumentException("plc-tag-create requires --table, --name, --data-type, and --address.");
+            }
+
+            InventorySnapshot snapshot = CollectInventory(project, options.ProjectPath);
+            TagTableRecord table = snapshot.TagTables.FirstOrDefault(x => EqualsIgnoreCase(x.Name, options.TableName));
+            if (table == null)
+            {
+                throw new InvalidOperationException("No PLC tag table named '" + options.TableName + "' was found.");
+            }
+
+            object tags = RequiredProperty(table.Object, "Tags");
+            bool exists = AsEnumerable(tags).Any(x => EqualsIgnoreCase(SafeName(x), options.Name));
+
+            Console.WriteLine("Tag table: " + table.Name);
+            Console.WriteLine("Tag: " + options.Name + ", type: " + options.DataType + ", address: " + options.Address);
+            Console.WriteLine("Tag with this name already exists: " + (exists ? "yes" : "no"));
+            if (exists)
+            {
+                throw new InvalidOperationException("A PLC tag named '" + options.Name + "' already exists in table '" + table.Name + "'.");
+            }
+
+            if (!options.Apply)
+            {
+                Console.WriteLine("Dry run. Add --apply to create the tag (project is not saved).");
+                return;
+            }
+
+            MethodInfo create = tags.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance)
+                .FirstOrDefault(x =>
+                {
+                    if (x.Name != "Create")
+                    {
+                        return false;
+                    }
+
+                    ParameterInfo[] parameters = x.GetParameters();
+                    return parameters.Length == 3
+                        && parameters[0].ParameterType == typeof(string)
+                        && parameters[1].ParameterType == typeof(string)
+                        && parameters[2].ParameterType == typeof(string);
+                });
+            if (create == null)
+            {
+                throw new MissingMethodException(tags.GetType().FullName, "Create(string, string, string)");
+            }
+
+            object tag = create.Invoke(tags, new object[] { options.Name, options.DataType, options.Address });
+            Console.WriteLine("Created: " + SafeDescribe(tag));
+            Console.WriteLine("The TIA project is not saved by this command.");
+        }
+
+        // Импорт одной PLC-таблицы тегов из XML (выгрузка export-xml) в открытый проект.
+        // Без --apply только проверка; существующая таблица с тем же именем заменяется только с --force (ImportOptions.Override).
+        private static void PlcTagTableImportCommand(object project, Options options)
+        {
+            string xmlPath = options.InDir;
+            if (string.IsNullOrWhiteSpace(xmlPath) || !File.Exists(xmlPath))
+            {
+                throw new InvalidOperationException("plc-tagtable-import requires --in <path to one PLC tag table XML file>.");
+            }
+
+            XmlDocument doc = new XmlDocument();
+            doc.Load(xmlPath);
+            XmlElement rootObject = null;
+            foreach (XmlNode child in doc.DocumentElement.ChildNodes)
+            {
+                XmlElement element = child as XmlElement;
+                if (element != null && EqualsIgnoreCase(element.Name, "SW.Tags.PlcTagTable"))
+                {
+                    rootObject = element;
+                    break;
+                }
+            }
+
+            if (rootObject == null)
+            {
+                throw new InvalidOperationException("No SW.Tags.PlcTagTable root object was found in " + xmlPath);
+            }
+
+            XmlNode nameNode = rootObject.SelectSingleNode("AttributeList/Name");
+            string name = nameNode == null ? string.Empty : nameNode.InnerText;
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                throw new InvalidOperationException("The XML PLC tag table has no Name.");
+            }
+
+            InventorySnapshot snapshot = CollectInventory(project, options.ProjectPath);
+            DeviceRecord software = snapshot.Devices.FirstOrDefault(x => EqualsIgnoreCase(x.Kind, "Software") && x.Object != null);
+            if (software == null)
+            {
+                throw new InvalidOperationException("No PLC software was found.");
+            }
+
+            object tagTableGroup = RequiredProperty(software.Object, "TagTableGroup");
+            object tables = RequiredProperty(tagTableGroup, "TagTables");
+            bool exists = AsEnumerable(tables).Any(x => EqualsIgnoreCase(SafeName(x), name));
+            MethodInfo import = FindHmiImportFileInfoMethod(tables);
+
+            Console.WriteLine("PLC tag table: " + name);
+            Console.WriteLine("Container: " + tables.GetType().FullName);
+            Console.WriteLine("Import method: " + DescribeMethod(import));
+            Console.WriteLine("Tag table with this name already exists: " + (exists ? "yes" : "no"));
+            if (exists && !options.Force)
+            {
+                throw new InvalidOperationException("A PLC tag table named '" + name + "' already exists; rename it in the XML or add --force to replace it.");
+            }
+
+            if (!options.Apply)
+            {
+                Console.WriteLine("Dry run. Add --apply to import into the open project (project is not saved).");
+                return;
+            }
+
+            object importOptions = ChooseEnumValue(import.GetParameters()[1].ParameterType, exists ? new[] { "Override" } : new[] { "None" });
+            object result = import.Invoke(tables, new object[] { new FileInfo(xmlPath), importOptions });
+            Console.WriteLine("Imported: " + (result == null ? name : SafeDescribe(result)));
+            Console.WriteLine("The TIA project is not saved by this command.");
         }
 
         private static void CompileBlockCommand(object project, Options options)
@@ -21564,6 +21711,8 @@ namespace OpennessLLM
                 || EqualsIgnoreCase(command, "hmi-tagtable-import")
                 || EqualsIgnoreCase(command, "hmi-textlist-import")
                 || EqualsIgnoreCase(command, "hmi-screen-delete")
+                || EqualsIgnoreCase(command, "plc-tag-create")
+                || EqualsIgnoreCase(command, "plc-tagtable-import")
                 || EqualsIgnoreCase(command, "apply-clone");
         }
 
@@ -23128,6 +23277,8 @@ namespace OpennessLLM
                 || EqualsIgnoreCase(command, "hmi-tagtable-import")
                 || EqualsIgnoreCase(command, "hmi-textlist-import")
                 || EqualsIgnoreCase(command, "hmi-screen-delete")
+                || EqualsIgnoreCase(command, "plc-tag-create")
+                || EqualsIgnoreCase(command, "plc-tagtable-import")
                 || EqualsIgnoreCase(command, "self-test")
                 || EqualsIgnoreCase(command, "clean-local")
                 || EqualsIgnoreCase(command, "clone-folders")
@@ -23737,6 +23888,9 @@ namespace OpennessLLM
             public string GroupPathKey;
             public string AttributeName;
             public string Value;
+            public string TableName;
+            public string DataType;
+            public string Address;
             public string Extension;
             public string Language;
             public string Scope;
@@ -23995,6 +24149,18 @@ namespace OpennessLLM
                     else if (EqualsIgnoreCase(arg, "--attribute") && i + 1 < args.Length)
                     {
                         options.AttributeName = args[++i];
+                    }
+                    else if (EqualsIgnoreCase(arg, "--table") && i + 1 < args.Length)
+                    {
+                        options.TableName = args[++i];
+                    }
+                    else if (EqualsIgnoreCase(arg, "--data-type") && i + 1 < args.Length)
+                    {
+                        options.DataType = args[++i];
+                    }
+                    else if (EqualsIgnoreCase(arg, "--address") && i + 1 < args.Length)
+                    {
+                        options.Address = args[++i];
                     }
                     else if (EqualsIgnoreCase(arg, "--value") && i + 1 < args.Length)
                     {
