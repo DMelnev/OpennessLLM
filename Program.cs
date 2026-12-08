@@ -17,15 +17,15 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("OpennessLLM")]
 [assembly: AssemblyCompany("Zibitpnz")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Zibitpnz")]
-[assembly: AssemblyVersion("0.12.8.0")]
-[assembly: AssemblyFileVersion("0.12.8.0")]
+[assembly: AssemblyVersion("0.12.9.0")]
+[assembly: AssemblyFileVersion("0.12.9.0")]
 
 namespace OpennessLLM
 {
     internal static class Program
     {
         private const string ProductName = "OpennessLLM";
-        private const string ProductVersion = "0.12.8";
+        private const string ProductVersion = "0.12.9";
         private const string ProductVersionDate = "2026-12-08";
         private const string ProductCreator = "Zibitpnz";
         private static readonly string[] ToolDirectoryNames = { ProductName };
@@ -437,6 +437,12 @@ namespace OpennessLLM
                 return;
             }
 
+            if (EqualsIgnoreCase(options.Command, "hmi-compile"))
+            {
+                HmiCompileCommand(project, options);
+                return;
+            }
+
             if (EqualsIgnoreCase(options.Command, "delete-block"))
             {
                 DeleteBlockCommand(project, options);
@@ -511,6 +517,7 @@ namespace OpennessLLM
             Console.WriteLine("  clone                Copy the whole project folder to a safe working folder");
             Console.WriteLine("  compile-block        Compile one PLC block");
             Console.WriteLine("  compile-all          Compile the broadest supported project/software target");
+            Console.WriteLine("  hmi-compile          Compile the HMI target only (dry-run unless --apply)");
             Console.WriteLine("  delete-block         Delete one PLC block");
             Console.WriteLine("  create-test-visual-fb Create test LAD/FBD/GRAPH function blocks through the SDK");
             Console.WriteLine("  set-attribute        Experimental write command with dry-run by default");
@@ -16755,6 +16762,46 @@ namespace OpennessLLM
             }
         }
 
+        // Компиляция HMI-таргета через его CompileProvider; PLC не трогает.
+        // Без --apply только проверка.
+        private static void HmiCompileCommand(object project, Options options)
+        {
+            InventorySnapshot snapshot = CollectInventory(project, options.ProjectPath);
+            HmiInventorySnapshot hmiSnapshot = FilterHmiInventoryByTargetPath(CollectHmiInventory(snapshot), options.HmiTargetPathFilter);
+            HmiTargetRecord target = hmiSnapshot.Targets.FirstOrDefault();
+            if (target == null || target.Object == null)
+            {
+                throw new InvalidOperationException("No HMI target was found (use --hmi-target-path).");
+            }
+
+            object compiler = TryGetCompiler(target.Object);
+            Console.WriteLine("HMI target: " + target.TargetPath);
+            Console.WriteLine("Type: " + target.Object.GetType().FullName);
+            Console.WriteLine("Compiler available: " + (compiler != null ? "yes" : "no"));
+            if (compiler == null)
+            {
+                throw new InvalidOperationException("The HMI target has no CompileProvider; it can only be compiled together with the project.");
+            }
+
+            if (!options.Apply)
+            {
+                Console.WriteLine("Dry run. Add --apply to compile the HMI target (project is not saved).");
+                return;
+            }
+
+            object result = TryCompileAndPrint(target.Object);
+            int errors = CompilerResultCount(result, "ErrorCount");
+            int warnings = CompilerResultCount(result, "WarningCount");
+            Console.WriteLine("HMI compile result: errors=" + errors.ToString(CultureInfo.InvariantCulture)
+                + ", warnings=" + warnings.ToString(CultureInfo.InvariantCulture));
+            if (errors > 0)
+            {
+                throw new InvalidOperationException("HMI compile finished with errors: " + errors.ToString(CultureInfo.InvariantCulture));
+            }
+
+            Console.WriteLine("The TIA project is not saved by this command.");
+        }
+
         private static List<CompileTargetRecord> BuildCompileAllTargets(object project, InventorySnapshot snapshot, bool plcOnly)
         {
             List<CompileTargetRecord> targets = new List<CompileTargetRecord>();
@@ -21704,6 +21751,7 @@ namespace OpennessLLM
             return EqualsIgnoreCase(command, "set-attribute")
                 || EqualsIgnoreCase(command, "compile-block")
                 || EqualsIgnoreCase(command, "compile-all")
+                || EqualsIgnoreCase(command, "hmi-compile")
                 || EqualsIgnoreCase(command, "delete-block")
                 || EqualsIgnoreCase(command, "create-test-visual-fb")
                 || EqualsIgnoreCase(command, "hmi-project-texts-apply")
@@ -23294,6 +23342,7 @@ namespace OpennessLLM
                 || EqualsIgnoreCase(command, "clone")
                 || EqualsIgnoreCase(command, "compile-block")
                 || EqualsIgnoreCase(command, "compile-all")
+                || EqualsIgnoreCase(command, "hmi-compile")
                 || EqualsIgnoreCase(command, "delete-block")
                 || EqualsIgnoreCase(command, "create-test-visual-fb")
                 || EqualsIgnoreCase(command, "set-attribute");

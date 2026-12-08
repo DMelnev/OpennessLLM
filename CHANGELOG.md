@@ -4,6 +4,10 @@ All notable changes to OpennessLLM are recorded in this file.
 
 ## Unreleased
 
+- New `hmi-compile` command: compiles only the HMI target through its own
+  `CompileProvider` (dry-run unless `--apply`), without recompiling PLC software.
+  Does not save the project.
+
 - New `plc-tagtable-import` command: imports one PLC tag table XML into the open
   project (dry-run unless `--apply`; an existing table with the same name is
   replaced only with `--force`, via `ImportOptions.Override`). Does not save the
