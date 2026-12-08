@@ -1,11 +1,11 @@
-﻿# OpennessLLM
+# OpennessLLM
 
 OpennessLLM is a Windows command-line tool for LLM-assisted engineering with
 TIA Portal Openness. It inventories and exports engineering objects, maintains a
 reviewable filesystem clone of PLC/HMI sources, and applies approved changes
 through explicit safety gates.
 
-Current version: `0.12.3`. Created by `Zibitpnz`.
+Current version: `0.12.9`. Created by `Zibitpnz`.
 
 ## What It Does
 
@@ -13,6 +13,8 @@ Current version: `0.12.3`. Created by `Zibitpnz`.
 - exports PLC source and XML representations for inspection;
 - maintains a diffable `CLONE_PROJECT` workspace and guarded apply workflow;
 - extracts and patches selected HMI texts and screen geometry;
+- imports HMI tag tables, text lists and screens from XML and compiles the HMI target;
+- creates PLC tags and imports PLC tag tables from XML;
 - builds runtime offset maps for classic non-optimized Global and Instance DBs;
 - provides guarded PLC runtime reads, snapshots, and explicit opt-in writes;
 - produces machine-readable reports suitable for LLM and automation workflows.

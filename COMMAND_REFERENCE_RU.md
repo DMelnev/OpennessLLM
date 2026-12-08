@@ -1,6 +1,6 @@
 # OpennessLLM Command Reference
 
-Версия инструмента: `0.12.3`.
+Версия инструмента: `0.12.9`.
 
 Создано: `Zibitpnz`.
 
@@ -27,16 +27,23 @@ Probe/copy-only Пишут только во временную копию пр�
 Write           Могут изменить TIA проект, требуют явный --apply.
 ```
 
-Write-команды TIA-проекта в версии `0.12.3`:
+Write-команды TIA-проекта в версии `0.12.9`:
 
 ```text
 apply-clone
 compile-block
 compile-all
+hmi-compile
 delete-block
 set-attribute
 create-test-visual-fb
 hmi-project-texts-apply
+hmi-screen-import
+hmi-screen-delete
+hmi-tagtable-import
+hmi-textlist-import
+plc-tag-create
+plc-tagtable-import
 ```
 
 Важно: компиляция в TIA Portal считается write-командой, потому что TIA может
@@ -830,6 +837,32 @@ tag
 Использовать точечно. Для production PLC source edits основной путь -
 `apply-clone`.
 
+### plc-tag-create
+
+Создает один PLC-тег в существующей таблице тегов. Dry-run без `--apply`;
+проект командой не сохраняется.
+
+```cmd
+.\OpennessLLM\run.cmd plc-tag-create --attach --attach-index 0 --table "Default tag table" --name "MyTag" --data-type Bool --address "%M100.0"
+.\OpennessLLM\run.cmd plc-tag-create --attach --attach-index 0 --table "Default tag table" --name "MyTag" --data-type Bool --address "%M100.0" --apply
+```
+
+`--data-type` - тип PLC-тега (`Bool`, `Byte`, `Int`, `DInt`, `Real`, `String` и т.д.),
+`--address` - абсолютный адрес (`%M100.0`, `%I0.0`, `%Q0.0`).
+Существующие теги меняются через `set-attribute --target tag`.
+
+### plc-tagtable-import
+
+Импортирует одну PLC-таблицу тегов из XML (формат `export-xml`). Write-команда:
+без `--apply` только проверка, с `--apply` импорт, проект не сохраняется.
+Существующая таблица с тем же именем заменяется только с `--force`
+(`ImportOptions.Override`).
+
+```cmd
+.\OpennessLLM\run.cmd plc-tagtable-import --attach --attach-index 0 --in .\tagtables\Default_tag_table.xml
+.\OpennessLLM\run.cmd plc-tagtable-import --attach --attach-index 0 --in .\tagtables\Default_tag_table.xml --force --apply
+```
+
 ### delete-block
 
 Удаляет один PLC block. Dry-run без `--apply`.
@@ -865,7 +898,7 @@ workflow.
 Практически чаще backup создают сами write-gates перед apply, но команда
 полезна для ручной подготовки копии.
 
-## 9. HMI read-only commands
+## 9. HMI commands
 
 ### hmi-inventory
 
@@ -925,6 +958,42 @@ XML нужен как полный snapshot, но для LLM-анализа сн
 ```
 
 `--target` - `Screen`, `Popup` или `Template`. Перед удалением сделайте выгрузку `hmi-export-xml`.
+
+### hmi-tagtable-import
+
+Импортирует одну таблицу HMI-тегов из XML (формат `hmi-export-xml`). Write-команда:
+без `--apply` только проверка, с `--apply` импорт, проект не сохраняется.
+Существующая таблица с тем же именем заменяется только с `--force`
+(`ImportOptions.Override`). Привязка к PLC берется из XML (`ControllerTag`).
+
+```cmd
+.\OpennessLLM\run.cmd hmi-tagtable-import --attach --attach-index 0 --hmi-target-path "HMI_1/HMI_RT_1/HMI_RT_1" --in .\tag-tables\MyTagTable.xml
+.\OpennessLLM\run.cmd hmi-tagtable-import --attach --attach-index 0 --hmi-target-path "HMI_1/HMI_RT_1/HMI_RT_1" --in .\tag-tables\MyTagTable.xml --force --apply
+```
+
+### hmi-textlist-import
+
+Импортирует один HMI текст-лист из XML (формат `hmi-export-xml`). Write-команда:
+dry-run без `--apply`, замена существующего списка только с `--force`, проект не
+сохраняется. Список импортируется целиком, поэтому в XML должен быть полный
+текущий список с внесенными правками.
+
+```cmd
+.\OpennessLLM\run.cmd hmi-textlist-import --attach --attach-index 0 --hmi-target-path "HMI_1/HMI_RT_1/HMI_RT_1" --in .\text-lists\MyTextList.xml
+.\OpennessLLM\run.cmd hmi-textlist-import --attach --attach-index 0 --hmi-target-path "HMI_1/HMI_RT_1/HMI_RT_1" --in .\text-lists\MyTextList.xml --force --apply
+```
+
+### hmi-compile
+
+Компилирует только HMI-таргет через его собственный `CompileProvider`; PLC не
+перекомпилирует. Dry-run без `--apply`, проект командой не сохраняется.
+Если у HMI-таргета нет своего compiler, команда сообщит, что возможна только
+общая компиляция проекта.
+
+```cmd
+.\OpennessLLM\run.cmd hmi-compile --attach --attach-index 0 --hmi-target-path "HMI_1/HMI_RT_1/HMI_RT_1"
+.\OpennessLLM\run.cmd hmi-compile --attach --attach-index 0 --hmi-target-path "HMI_1/HMI_RT_1/HMI_RT_1" --apply
+```
 
 ### hmi-init-clone
 
@@ -1008,9 +1077,11 @@ Read-only export ProjectTexts XLSX для анализа translation/import stra
 
 ## 11. HMI guarded write path
 
-Основной поддержанный HMI write path сейчас - ProjectTexts XLSX для выбранных
-text-list/text changes. Blind XML import в основной проект не является
-production workflow.
+HMI можно менять двумя путями: точечными XML-командами `hmi-screen-import`,
+`hmi-tagtable-import`, `hmi-textlist-import` (dry-run по умолчанию, замена только
+с `--force`, проект не сохраняется) и guarded ProjectTexts XLSX для текстов.
+Перед любой write-командой сохраните проект. Массовый blind import без проверки
+привязок и diff по-прежнему не является production workflow.
 
 ### hmi-import-probe-copy
 
