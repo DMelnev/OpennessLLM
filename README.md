@@ -31,8 +31,9 @@ Openness с помощью LLM. Он инвентаризирует и выгр�
 TIA-проект. Сборки PublicAPI находятся в локальной установке во время
 выполнения. Инструмент в первую очередь развивается под TIA Portal V21, также
 распознаёт раскладки V20 PublicAPI и проверен end-to-end на TIA Portal V18
-Update 5 в реальном многодневном производственном проекте; V18 работает через
-существующий legacy-путь PublicAPI без дополнительной настройки.
+Update 5 в реальном многодневном производственном проекте; также проверен на
+TIA Portal V16. V18 и V16 работают через существующий legacy-путь PublicAPI без
+дополнительной настройки.
 
 ## Безопасность
 
@@ -198,8 +199,8 @@ runtime. The tool is primarily developed against TIA Portal V21 and also
 recognizes the V20 PublicAPI layouts described in the changelog. It has also
 been field-validated end-to-end against TIA Portal V18 Update 5 on a real
 multi-week production engineering project (see the changelog's Unreleased
-entry); V18 resolves via the existing legacy PublicAPI path with no extra
-configuration.
+entry), and also validated on TIA Portal V16. V18 and V16 resolve via the
+existing legacy PublicAPI paths with no extra configuration.
 
 ## Safety
 
