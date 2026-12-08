@@ -94,6 +94,17 @@ OpennessLLM распространяется по [лицензии MIT](LICENSE
 .\OpennessLLM\build.cmd
 ```
 
+### Готовый бинарник
+
+В [GitHub Releases](https://github.com/DMelnev/OpennessLLM/releases) публикуется
+собранный `OpennessLLM.exe`. Он собран из этих исходников (`build.cmd`,
+.NET Framework 4.x) и **не содержит** DLL Siemens. Для работы нужен локально
+установленный TIA Portal с Openness PublicAPI: PublicAPI берётся из установки
+TIA Portal, например `C:\Program Files\Siemens\Automation\Portal V18\PublicAPI\V18`,
+и находится инструментом при запуске (или через `--api-dir`). TIA Portal,
+лицензия и проект в поставку не входят; нужна Windows-группа
+`Siemens TIA Openness`.
+
 ## Запуск
 
 ```powershell
@@ -262,6 +273,18 @@ PowerShell execution policy blocks direct `.ps1` execution.
 ```powershell
 .\OpennessLLM\build.cmd
 ```
+
+### Prebuilt binary
+
+A compiled `OpennessLLM.exe` is published in
+[GitHub Releases](https://github.com/DMelnev/OpennessLLM/releases). It is built
+from these sources (`build.cmd`, .NET Framework 4.x) and **does not include**
+Siemens DLLs. It requires a locally installed TIA Portal with Openness
+PublicAPI: PublicAPI is taken from the TIA Portal installation, for example
+`C:\Program Files\Siemens\Automation\Portal V18\PublicAPI\V18`, and is discovered
+at startup (or passed via `--api-dir`). TIA Portal, its license and the project
+are not shipped; membership in the Windows `Siemens TIA Openness` group is
+required.
 
 ## Run
 
